@@ -235,6 +235,100 @@ function feed_to_json(string $body, array $wanted, bool $like): array
     return $res;
 }
 
+// ---------- Integrazione Viaggiatreno -> GTFS-RT (.pb) ----------
+
+function pb_encode_varint(int $v): string
+{
+    $out = '';
+    while ($v >= 0x80) {
+        $out .= chr(($v & 0x7f) | 0x80);
+        $v >>= 7;
+    }
+    return $out . chr($v);
+}
+
+function pb_encode_field_varint(int $f, int $v): string
+{
+    return pb_encode_varint(($f << 3) | 0) . pb_encode_varint($v);
+}
+
+function pb_encode_field_bytes(int $f, string $d): string
+{
+    return pb_encode_varint(($f << 3) | 2) . pb_encode_varint(strlen($d)) . $d;
+}
+
+function fetch_viaggiatreno_pb(string $stationId, bool $asJson = false)
+{
+    // Formatta data come richiesto da Viaggiatreno: es. "Mon Nov 30 2026 22:55:00 GMT+0100"
+    $now = time();
+    $dateStr = rawurlencode(gmdate('D M d Y H:i:s', $now + (int)date('Z')) . ' GMT' . date('O'));
+    $url = "http://viaggiatreno.it{$stationId}/{$dateStr}";
+
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 15,
+        CURLOPT_USERAGENT => 'Mozilla/5.0',
+    ]);
+    $rawJson = curl_exec($ch);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($rawJson === false || $code !== 200) {
+        fail(502, ['error' => 'Viaggiatreno non raggiungibile', 'http_code' => $code]);
+    }
+
+    $trains = json_decode($rawJson, true);
+    if (!is_array($trains)) {
+        fail(502, ['error' => 'Risposta Viaggiatreno non valida']);
+    }
+
+    if ($asJson) {
+        return $trains;
+    }
+
+    // Costruisce un FeedMessage GTFS-RT valido
+    // Header: gtfs_realtime_version = "2.0" (f=1), timestamp = $now (f=3)
+    $header = pb_encode_field_bytes(1, '2.0') . pb_encode_field_varint(3, $now);
+    $entities = '';
+
+    foreach ($trains as $t) {
+        $num = trim((string)($t['numeroTreno'] ?? ''));
+        $cat = trim((string)($t['categoria'] ?? ''));
+        if ($num === '') continue;
+
+        $label = $cat !== '' ? "{$cat} {$num}" : $num; // Es. "REG 2045" o "S5 24580"
+        $delaySec = (int)($t['ritardo'] ?? 0) * 60;
+        $schedMs = (int)($t['orarioPartenza'] ?? 0);
+        if ($schedMs <= 0) continue;
+        $realTime = (int)round($schedMs / 1000) + $delaySec;
+
+        // TripDescriptor: trip_id (f=1), route_id (f=5) -> mettiamo $label in entrambi così l'ESP32 lo legge sicuro
+        $tripDesc = pb_encode_field_bytes(1, $num)
+                  . pb_encode_field_bytes(5, $label);
+
+        // StopTimeEvent: delay (f=1), time (f=2)
+        $depEvent = pb_encode_field_varint(1, $delaySec)
+                  . pb_encode_field_varint(2, $realTime);
+
+        // StopTimeUpdate: departure (f=3), stop_id (f=4)
+        $stu = pb_encode_field_bytes(3, $depEvent)
+             . pb_encode_field_bytes(4, $stationId);
+
+        // TripUpdate: trip (f=1), stop_time_update (f=2)
+        $tu = pb_encode_field_bytes(1, $tripDesc)
+            . pb_encode_field_bytes(2, $stu);
+
+        // FeedEntity: id (f=1), trip_update (f=3)
+        $entity = pb_encode_field_bytes(1, 'vt_' . $num)
+                . pb_encode_field_bytes(3, $tu);
+
+        $entities .= pb_encode_field_bytes(2, $entity);
+    }
+
+    return $header . $entities;
+}
+
 // ---------- Scelta del feed ----------
 
 $feed = strtolower($_GET['feed'] ?? '');
@@ -249,6 +343,24 @@ if ($feed === '') {
         'usage' => '?feed=autoguidovie_lombardia&stops=ID',
         'available' => array_keys($FEEDS),
     ]);
+}
+
+if ($feed === 'viaggiatreno') {
+    $station = trim($_GET['stops'] ?? '');
+    if ($station === '') {
+        fail(400, ['error' => 'Specifica il codice stazione Viaggiatreno in &stops= (es. S01700 per Milano Centrale, S01703 per Pioltello-Limito)']);
+    }
+    if (($_GET['format'] ?? '') === 'json') {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(fetch_viaggiatreno_pb($station, true), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        exit;
+    }
+    $pb = fetch_viaggiatreno_pb($station, false);
+    header('Content-Type: application/x-protobuf');
+    header('Cache-Control: no-cache, no-store, must-revalidate');
+    header('Content-Length: ' . strlen($pb));
+    echo $pb;
+    exit;
 }
 
 $remote_url = $FEEDS[$feed] ?? null;
