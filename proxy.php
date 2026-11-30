@@ -259,23 +259,31 @@ function pb_encode_field_bytes(int $f, string $d): string
 
 function fetch_viaggiatreno_pb(string $stationId, bool $asJson = false)
 {
-    // Formatta data come richiesto da Viaggiatreno: es. "Mon Nov 30 2026 22:55:00 GMT+0100"
+    date_default_timezone_set('Europe/Rome');
     $now = time();
-    $dateStr = rawurlencode(gmdate('D M d Y H:i:s', $now + (int)date('Z')) . ' GMT' . date('O'));
-    $url = "https://viaggiatreno.it{$stationId}/{$dateStr}";
+    // Formato esatto documentato: es. "Mon Nov 30 2026 23:15:00"
+    $dateStr = rawurlencode(date('D M j Y H:i:s', $now));
+    $url = "http://viaggiatreno.it{$stationId}/{$dateStr}";
 
     $ch = curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 15,
-        CURLOPT_USERAGENT => 'Mozilla/5.0',
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT => 20,
+        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+        CURLOPT_HTTPHEADER => [
+            'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            'Accept: application/json'
+        ],
     ]);
     $rawJson = curl_exec($ch);
     $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
     curl_close($ch);
 
     if ($rawJson === false || $code !== 200) {
-        fail(502, ['error' => 'Viaggiatreno non raggiungibile', 'http_code' => $code]);
+        fail(502, ['error' => 'Viaggiatreno non raggiungibile', 'http_code' => $code, 'curl_error' => $err, 'url' => $url]);
     }
 
     $trains = json_decode($rawJson, true);
