@@ -261,9 +261,8 @@ function fetch_viaggiatreno_pb(string $stationId, bool $asJson = false)
 {
     date_default_timezone_set('Europe/Rome');
     $now = time();
-    // Formato esatto documentato: es. "Mon Nov 30 2026 23:15:00"
     $dateStr = rawurlencode(date('D M j Y H:i:s', $now));
-    $url = "http://viaggiatreno.it{$stationId}/{$dateStr}";
+    $url = 'http://viaggiatreno.it' . $stationId . '/' . $dateStr;
 
     $ch = curl_init($url);
     curl_setopt_array($ch, [
@@ -295,8 +294,6 @@ function fetch_viaggiatreno_pb(string $stationId, bool $asJson = false)
         return $trains;
     }
 
-    // Costruisce un FeedMessage GTFS-RT valido
-    // Header: gtfs_realtime_version = "2.0" (f=1), timestamp = $now (f=3)
     $header = pb_encode_field_bytes(1, '2.0') . pb_encode_field_varint(3, $now);
     $entities = '';
 
@@ -305,29 +302,24 @@ function fetch_viaggiatreno_pb(string $stationId, bool $asJson = false)
         $cat = trim((string)($t['categoria'] ?? ''));
         if ($num === '') continue;
 
-        $label = $cat !== '' ? "{$cat} {$num}" : $num; // Es. "REG 2045" o "S5 24580"
+        $label = $cat !== '' ? "{$cat} {$num}" : $num;
         $delaySec = (int)($t['ritardo'] ?? 0) * 60;
         $schedMs = (int)($t['orarioPartenza'] ?? 0);
         if ($schedMs <= 0) continue;
         $realTime = (int)round($schedMs / 1000) + $delaySec;
 
-        // TripDescriptor: trip_id (f=1), route_id (f=5) -> mettiamo $label in entrambi così l'ESP32 lo legge sicuro
         $tripDesc = pb_encode_field_bytes(1, $num)
                   . pb_encode_field_bytes(5, $label);
 
-        // StopTimeEvent: delay (f=1), time (f=2)
         $depEvent = pb_encode_field_varint(1, $delaySec)
                   . pb_encode_field_varint(2, $realTime);
 
-        // StopTimeUpdate: departure (f=3), stop_id (f=4)
         $stu = pb_encode_field_bytes(3, $depEvent)
              . pb_encode_field_bytes(4, $stationId);
 
-        // TripUpdate: trip (f=1), stop_time_update (f=2)
         $tu = pb_encode_field_bytes(1, $tripDesc)
             . pb_encode_field_bytes(2, $stu);
 
-        // FeedEntity: id (f=1), trip_update (f=3)
         $entity = pb_encode_field_bytes(1, 'vt_' . $num)
                 . pb_encode_field_bytes(3, $tu);
 
