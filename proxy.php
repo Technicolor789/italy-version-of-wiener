@@ -260,10 +260,14 @@ function pb_encode_field_bytes(int $f, string $d): string
 function fetch_viaggiatreno_pb(string $stationId, bool $asJson = false)
 {
     date_default_timezone_set('Europe/Rome');
-    $now = time();
-    $dateStr = rawurlencode(date('D M j Y H:i:s', $now));
 
-$url = 'http://viaggiatreno.it/infomobilita/resteasy/viaggiatreno/partenze/'
+$now = time();
+
+$dateStr = rawurlencode(
+    date('D M d Y H:i:s \G\M\T O', $now)
+);
+
+$url = 'http://www.viaggiatreno.it/infomobilita/resteasy/viaggiatreno/partenze/'
      . rawurlencode($stationId)
      . '/'
      . $dateStr;
