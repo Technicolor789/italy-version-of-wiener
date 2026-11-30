@@ -269,25 +269,37 @@ $url = 'http://www.viaggiatreno.it/infomobilita/resteasy/viaggiatreno/partenze/'
      . $dateStr;
 
     $ch = curl_init($url);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_CONNECTTIMEOUT => 10,
-        CURLOPT_TIMEOUT => 20,
-        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
-        CURLOPT_HTTPHEADER => [
-            'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-            'Accept: application/json'
-        ],
-    ]);
+    
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_FOLLOWLOCATION => true,
+    CURLOPT_MAXREDIRS => 5,
+    CURLOPT_CONNECTTIMEOUT => 10,
+    CURLOPT_TIMEOUT => 20,
+    CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+    CURLOPT_SSL_VERIFYPEER => true,
+    CURLOPT_ENCODING => '',
+    CURLOPT_USERAGENT =>
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36',
+    CURLOPT_HTTPHEADER => [
+        'Accept: application/json, text/plain, */*',
+        'Accept-Language: it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7',
+        'Referer: http://www.viaggiatreno.it/infomobilita/'
+    ],
+]);
     $rawJson = curl_exec($ch);
     $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $err = curl_error($ch);
     curl_close($ch);
 
     if ($rawJson === false || $code !== 200) {
-        fail(502, ['error' => 'Viaggiatreno non raggiungibile', 'http_code' => $code, 'curl_error' => $err, 'url' => $url]);
-    }
+    fail(502, [
+        'error' => 'Viaggiatreno non raggiungibile',
+        'http_code' => $code,
+        'curl_error' => $err,
+        'url' => $url
+    ]);
+}
 
     $trains = json_decode($rawJson, true);
     if (!is_array($trains)) {
