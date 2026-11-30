@@ -261,53 +261,62 @@ function fetch_viaggiatreno_pb(string $stationId, bool $asJson = false)
 {
     date_default_timezone_set('Europe/Rome');
 
-$now = time();
+    $now = time();
 
-$dateStr = rawurlencode(
-    date('D M d Y H:i:s \G\M\T O', $now)
-);
+    // Formato richiesto: Mon Nov 30 2026 23:58:05 GMT +0100
+    $dateStr = date('D M j Y H:i:s', $now) . ' GMT ' . date('O', $now);
 
-$url = 'http://www.viaggiatreno.it/infomobilita/resteasy/viaggiatreno/partenze/'
-     . rawurlencode($stationId)
-     . '/'
-     . $dateStr;
+    $url = 'http://www.viaggiatreno.it/infomobilita/resteasy/viaggiatreno/partenze/'
+         . rawurlencode($stationId) . '/'
+         . rawurlencode($dateStr);
 
     $ch = curl_init($url);
-    
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_FOLLOWLOCATION => true,
-    CURLOPT_MAXREDIRS => 5,
-    CURLOPT_CONNECTTIMEOUT => 10,
-    CURLOPT_TIMEOUT => 20,
-    CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
-    CURLOPT_SSL_VERIFYPEER => true,
-    CURLOPT_ENCODING => '',
-    CURLOPT_USERAGENT =>
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36',
-    CURLOPT_HTTPHEADER => [
-        'Accept: application/json, text/plain, */*',
-        'Accept-Language: it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7',
-        'Referer: http://www.viaggiatreno.it/infomobilita/'
-    ],
-]);
+
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS => 5,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT => 20,
+        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+        CURLOPT_ENCODING => '',
+        CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+
+        CURLOPT_HTTPHEADER => [
+            'User-Agent: Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+            'Accept: application/json, text/plain, */*',
+            'Accept-Language: it-IT,it;q=0.9,en;q=0.8',
+            'Referer: http://www.viaggiatreno.it/infomobilita/',
+            'Origin: http://www.viaggiatreno.it',
+            'Connection: keep-alive',
+        ],
+    ]);
+
     $rawJson = curl_exec($ch);
-    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $err = curl_error($ch);
+    $finalUrl = curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
     curl_close($ch);
 
     if ($rawJson === false || $code !== 200) {
-    fail(502, [
-        'error' => 'Viaggiatreno non raggiungibile',
-        'http_code' => $code,
-        'curl_error' => $err,
-        'url' => $url
-    ]);
-}
+        fail(502, [
+            'error' => 'Viaggiatreno non raggiungibile',
+            'http_code' => $code,
+            'curl_error' => $err,
+            'url' => $url,
+            'final_url' => $finalUrl,
+            'response_preview' => mb_substr((string) $rawJson, 0, 300),
+        ]);
+    }
 
     $trains = json_decode($rawJson, true);
+
     if (!is_array($trains)) {
-        fail(502, ['error' => 'Risposta Viaggiatreno non valida']);
+        fail(502, [
+            'error' => 'Risposta Viaggiatreno non valida',
+            'http_code' => $code,
+            'response_preview' => mb_substr((string) $rawJson, 0, 300),
+        ]);
     }
 
     if ($asJson) {
