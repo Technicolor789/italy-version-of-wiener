@@ -262,7 +262,7 @@ function fetch_viaggiatreno_pb(string $stationId, bool $asJson = false)
     // Formatta data come richiesto da Viaggiatreno: es. "Mon Nov 30 2026 22:55:00 GMT+0100"
     $now = time();
     $dateStr = rawurlencode(gmdate('D M d Y H:i:s', $now + (int)date('Z')) . ' GMT' . date('O'));
-    $url = "http://viaggiatreno.it{$stationId}/{$dateStr}";
+    $url = "https://viaggiatreno.it{$stationId}/{$dateStr}";
 
     $ch = curl_init($url);
     curl_setopt_array($ch, [
