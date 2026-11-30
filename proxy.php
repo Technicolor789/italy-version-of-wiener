@@ -262,7 +262,11 @@ function fetch_viaggiatreno_pb(string $stationId, bool $asJson = false)
     date_default_timezone_set('Europe/Rome');
     $now = time();
     $dateStr = rawurlencode(date('D M j Y H:i:s', $now));
-    $url = 'http://viaggiatreno.it' . $stationId . '/' . $dateStr;
+
+$url = 'http://www.viaggiatreno.it/infomobilita/resteasy/viaggiatreno/partenze/'
+     . rawurlencode($stationId)
+     . '/'
+     . $dateStr;
 
     $ch = curl_init($url);
     curl_setopt_array($ch, [
