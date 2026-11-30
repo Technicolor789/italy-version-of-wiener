@@ -263,7 +263,7 @@ function fetch_viaggiatreno_pb(string $stationId, bool $asJson = false)
     $now = time();
     $dateStr = rawurlencode(date('D M j Y H:i:s', $now));
 
-$url = 'http://www.viaggiatreno.it/infomobilita/resteasy/viaggiatreno/partenze/'
+$url = 'http://viaggiatreno.it/infomobilita/resteasy/viaggiatreno/partenze/'
      . rawurlencode($stationId)
      . '/'
      . $dateStr;
