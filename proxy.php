@@ -726,7 +726,19 @@ try {
         exit;
     }
 
-    if ($wanted) {
+        if ($wanted) {
         $body = filter_feed($body, $wanted, $like);
     }
+
+    header('Content-Type: application/x-protobuf');
+    header('Cache-Control: no-cache, no-store, must-revalidate');
+    header('Content-Length: ' . strlen($body));
+    echo $body;
+    exit;
+} catch (Throwable $e) {
+    fail(500, [
+        'error' => 'Errore nel parsing del feed',
+        'dettaglio' => $e->getMessage(),
+        'feed' => $feed,
+    ]);
 }
